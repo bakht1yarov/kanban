@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanban Board</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#0f172a;min-height:100vh;font-family:'Inter',sans-serif;padding:24px;color:#e2e8f0}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+  h1{font-size:1.4rem;font-weight:700;color:#fff}
+  .sub{color:#64748b;font-size:.82rem;margin-top:2px}
+  .add-btn{background:#3b82f6;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-family:'Inter',sans-serif;font-weight:600;font-size:.85rem;cursor:pointer;transition:.2s}
+  .add-btn:hover{background:#2563eb}
+  .board{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start}
+  .col{background:#1e293b;border-radius:16px;padding:16px;border:1px solid #2a3a4a;min-height:200px}
+  .col-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .col-title-row{display:flex;align-items:center;gap:8px}
+  .col-dot{width:8px;height:8px;border-radius:50%}
+  .col-title{font-weight:600;font-size:.9rem;color:#e2e8f0}
+  .col-count{font-size:.72rem;background:#0f172a;color:#64748b;border-radius:100px;padding:2px 8px;font-weight:600}
+  .add-card-btn{background:none;border:none;color:#475569;cursor:pointer;font-size:1.2rem;padding:2px 6px;border-radius:6px;transition:.2s}
+  .add-card-btn:hover{color:#94a3b8;background:#2a3a4a}
+  .card{background:#0f172a;border:1px solid #2a3a4a;border-radius:12px;padding:14px;margin-bottom:10px;cursor:grab;transition:.2s;animation:fadeIn .3s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(-6px)}}
+  .card:hover{border-color:#3b82f6;transform:translateY(-2px)}
+  .card.dragging{opacity:.4;transform:scale(.98)}
+  .col.drag-over{border-color:#3b82f6;background:#1a2845}
+  .card-title{font-size:.88rem;color:#e2e8f0;font-weight:500;margin-bottom:8px;line-height:1.4}
+  .card-meta{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+  .tag{font-size:.65rem;padding:3px 8px;border-radius:100px;font-weight:600}
+  .card-footer{display:flex;align-items:center;gap:6px}
+  .avatar{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;border:1.5px solid #0f172a}
+  .del-card{background:none;border:none;color:#334155;cursor:pointer;font-size:.85rem;padding:2px;transition:.2s}
+  .del-card:hover{color:#ef4444}
+  .add-form{display:none;margin-top:10px}
+  .add-form input{width:100%;background:#0f172a;border:1px solid #2a3a4a;border-radius:8px;padding:10px 12px;color:#e2e8f0;font-family:'Inter',sans-serif;font-size:.85rem;outline:none;margin-bottom:8px}
+  .add-form input:focus{border-color:#3b82f6}
+  .form-btns{display:flex;gap:8px}
+  .form-add{background:#3b82f6;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-family:'Inter',sans-serif;font-size:.8rem;cursor:pointer;font-weight:600}
+  .form-cancel{background:#2a3a4a;color:#94a3b8;border:none;border-radius:8px;padding:8px 14px;font-family:'Inter',sans-serif;font-size:.8rem;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div><h1>📋 Project Board</h1><div class="sub">Drag cards between columns</div></div>
+</div>
+<div class="board" id="board"></div>
+<script>
+const cols=[
+  {id:'todo',title:'To Do',color:'#64748b',cards:[
+    {id:1,title:'Design new landing page',tag:'Design',tagColor:'#7c3aed',tagBg:'#2d1b4e',avatar:'AJ',avatarBg:'#7c3aed'},
+    {id:2,title:'Set up database schema',tag:'Backend',tagColor:'#0369a1',tagBg:'#0c2a3d',avatar:'SK',avatarBg:'#0369a1'},
+    {id:3,title:'Write unit tests for auth module',tag:'Testing',tagColor:'#15803d',tagBg:'#052e16',avatar:'MK',avatarBg:'#15803d'},
+  ]},
+  {id:'doing',title:'In Progress',color:'#f59e0b',cards:[
+    {id:4,title:'Implement user authentication',tag:'Backend',tagColor:'#0369a1',tagBg:'#0c2a3d',avatar:'SK',avatarBg:'#0369a1'},
+    {id:5,title:'Create component library',tag:'Frontend',tagColor:'#b45309',tagBg:'#2a1400',avatar:'AJ',avatarBg:'#b45309'},
+  ]},
+  {id:'review',title:'In Review',color:'#8b5cf6',cards:[
+    {id:6,title:'Update API documentation',tag:'Docs',tagColor:'#0f766e',tagBg:'#022c22',avatar:'LM',avatarBg:'#0f766e'},
+  ]},
+  {id:'done',title:'Done',color:'#22c55e',cards:[
+    {id:7,title:'Set up CI/CD pipeline',tag:'DevOps',tagColor:'#b91c1c',tagBg:'#2d0a0a',avatar:'TK',avatarBg:'#b91c1c'},
+    {id:8,title:'Initial project setup',tag:'Setup',tagColor:'#64748b',tagBg:'#1e293b',avatar:'SK',avatarBg:'#64748b'},
+  ]},
+];
+let nextId=100,dragCard=null,dragFromCol=null;
+function render(){
+  document.getElementById('board').innerHTML=cols.map(col=>`
+    <div class="col" id="col-${col.id}" ondragover="dragOver(event,'${col.id}')" ondrop="drop(event,'${col.id}')" ondragleave="this.classList.remove('drag-over')">
+      <div class="col-header">
+        <div class="col-title-row"><div class="col-dot" style="background:${col.color}"></div><div class="col-title">${col.title}</div><div class="col-count">${col.cards.length}</div></div>
+        <button class="add-card-btn" onclick="showForm('${col.id}')">+</button>
+      </div>
+      <div id="cards-${col.id}">${col.cards.map(c=>`
+        <div class="card" id="card-${c.id}" draggable="true" ondragstart="dragStart(event,${c.id},'${col.id}')">
+          <div class="card-title">${c.title}</div>
+          <div class="card-meta">
+            <span class="tag" style="color:${c.tagColor};background:${c.tagBg}">${c.tag}</span>
+            <div class="card-footer">
+              <div class="avatar" style="background:${c.avatarBg};color:#fff">${c.avatar}</div>
+              <button class="del-card" onclick="delCard(${c.id},'${col.id}')">✕</button>
+            </div>
+          </div>
+        </div>`).join('')}
+      </div>
+      <div class="add-form" id="form-${col.id}">
+        <input type="text" id="finput-${col.id}" placeholder="Card title..." onkeydown="if(event.key==='Enter')addCard('${col.id}')">
+        <div class="form-btns"><button class="form-add" onclick="addCard('${col.id}')">Add</button><button class="form-cancel" onclick="hideForm('${col.id}')">Cancel</button></div>
+      </div>
+    </div>`).join('');
+}
+function dragStart(e,id,colId){dragCard=id;dragFromCol=colId;setTimeout(()=>document.getElementById('card-'+id).classList.add('dragging'),0)}
+function dragOver(e,colId){e.preventDefault();document.getElementById('col-'+colId).classList.add('drag-over')}
+function drop(e,colId){
+  e.preventDefault();document.getElementById('col-'+colId).classList.remove('drag-over');
+  if(!dragCard||dragFromCol===colId)return;
+  const fromCol=cols.find(c=>c.id===dragFromCol);const toCol=cols.find(c=>c.id===colId);
+  const cardIdx=fromCol.cards.findIndex(c=>c.id===dragCard);
+  const [card]=fromCol.cards.splice(cardIdx,1);toCol.cards.push(card);
+  dragCard=null;dragFromCol=null;render();
+}
+function addCard(colId){
+  const input=document.getElementById('finput-'+colId);if(!input.value.trim())return;
+  const col=cols.find(c=>c.id===colId);
+  const colors=[{tag:'Feature',tagColor:'#7c3aed',tagBg:'#2d1b4e',avatar:'ME',avatarBg:'#7c3aed'}];
+  const style=colors[0];
+  col.cards.push({id:nextId++,title:input.value.trim(),...style});
+  hideForm(colId);render();
+}
+function delCard(id,colId){const col=cols.find(c=>c.id===colId);col.cards=col.cards.filter(c=>c.id!==id);render()}
+function showForm(colId){const f=document.getElementById('form-'+colId);f.style.display='block';document.getElementById('finput-'+colId).focus()}
+function hideForm(colId){document.getElementById('form-'+colId).style.display='none';document.getElementById('finput-'+colId).value=''}
+render();
+</script>
+</body>
+</html>
